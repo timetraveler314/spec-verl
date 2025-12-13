@@ -1,0 +1,101 @@
+import socket
+import struct
+import threading
+import queue
+import numpy as np
+import os
+
+class HistorySocketClient:
+    def __init__(self, sock_path="/tmp/vllm_cpp_proposer.sock"):
+        self.sock_path = sock_path
+        self.queue = queue.Queue(maxsize=1000)
+        self.running = True
+        self.sock = None
+
+        self.sender_thread = threading.Thread(target=self._send_loop, daemon=True)
+        self.sender_thread.start()
+
+    def _connect(self):
+        try:
+            if ":" in self.sock_path:
+                host, port = self.sock_path.split(":")
+                self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                self.sock.connect((host, int(port)))
+            else:
+                self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.sock.connect(self.sock_path)
+            print(f"[HistoryClient] Connected to {self.sock_path}")
+        except Exception as e:
+            print(f"[HistoryClient] Connection failed: {e}")
+            self.sock = None
+
+    def send_batch(self, rollout_n, prompts_ids, responses_ids, rewards):
+        if self.queue.full():
+            print("[HistoryClient] Warning: Queue full, dropping history data!")
+            return
+        print(f"[HistoryClient] Queueing batch of size {len(rewards)}")
+        self.queue.put((rollout_n, prompts_ids, responses_ids, rewards))
+
+    def _pack_data(self, rollout_n, prompts, responses, rewards):
+        buffer = []
+        batch_size = prompts.shape[0] // rollout_n
+
+        print(responses.shape)
+
+        for i in range(batch_size):
+            p = prompts[i]
+            prompt_list = p.tolist()
+
+            # 2. 原有逻辑
+            prompt_str_repr = str(prompt_list).encode('utf-8')
+            
+            # 3. MD5 计算
+            import hashlib
+            raw_bytes = hashlib.md5(prompt_str_repr).digest()
+            
+            # 4. 解包为 unsigned long long (little-endian)
+            prompt_hash = struct.unpack('<Q', raw_bytes[:8])[0]
+            for j in range(rollout_n):
+                r = responses[i * rollout_n + j]
+                score = rewards[i * rollout_n + j]
+                # Header
+                buffer.append(struct.pack("I", 2))
+                # Response length
+                buffer.append(struct.pack("I", len(r)))
+                # Prompt Hash, in uint64
+                buffer.append(struct.pack("Q", prompt_hash))
+                # Reward, in float64
+                buffer.append(struct.pack("d", float(score)))
+                # Full Response
+                buffer.append(r.cpu().numpy().tobytes())
+
+        return b"".join(buffer)
+
+    def _send_loop(self):
+        """后台消费者线程"""
+        self._connect()
+        while self.running:
+            try:
+                item = self.queue.get()
+                if item is None: break
+                
+                rollout_n, prompts, responses, rewards = item
+                print(f"[HistoryClient] Sending batch of size {len(rewards)}")
+
+                if self.sock is None:
+                    self._connect()
+                    if self.sock is None:
+                        self.queue.task_done()
+                        continue
+
+                payload = self._pack_data(rollout_n, prompts, responses, rewards)
+                
+                self.sock.sendall(payload)
+                print(f"[HistoryClient] finish Sending batch of size {len(rewards)}")
+                self.queue.task_done()
+                
+            except Exception as e:
+                print(f"[HistoryClient] Error sending data: {e}")
+                if self.sock:
+                    self.sock.close()
+                self.sock = None

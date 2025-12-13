@@ -1052,6 +1052,51 @@ class RayPPOTrainer:
                         timing_raw.update(gen_batch_output.meta_info["timing"])
                         gen_batch_output.meta_info.pop("timing", None)
 
+                        # 1. 获取必要的参数
+                        rollout_n = self.config.actor_rollout_ref.rollout.n
+                        pad_token_id = self.tokenizer.pad_token_id if self.tokenizer.pad_token_id is not None else 0
+                        
+                        # 2. 获取原始 Prompt 数据 (Batch Size = B)
+                        # gen_batch 是在这个作用域中存在的，它包含原始的 input_ids 和 attention_mask
+                        raw_prompts = gen_batch.batch['input_ids'].cpu()
+                        
+                        # 3. 获取生成后的完整数据 (Batch Size = B * N)
+                        # 包含了 Prompt + Response
+                        all_generated_ids = gen_batch_output.batch['input_ids'].cpu()
+                        
+                        # 4. 准备写入文件
+                        log_path = os.path.join(self.config.trainer.default_local_dir, "detailed_rollout_log.txt")
+                        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+                        
+                        with open(log_path, "a", encoding="utf-8") as f:
+                            f.write(f"\n{'='*5} Step: {self.global_steps} | Epoch: {epoch} {'='*5}\n")
+                            
+                            # 遍历每一个原始 Prompt
+                            for i in range(len(raw_prompts)):
+                                # --- A. 处理 Prompt ---
+                                current_prompt_ids = raw_prompts[i].tolist()
+                                
+                                # 计算有效长度 (Mask 为 1 的部分)，用于后续切分 Response
+                                # 注意：这里假设 Mask 是标准的 (1为有效, 0为pad)
+                                
+                                prompt_text = self.tokenizer.decode(current_prompt_ids, skip_special_tokens=False)
+                                
+                                f.write(f"Prompt:\n{prompt_text}\n")
+                                f.write(f"Prompt Token id:\n{current_prompt_ids}\n")
+
+                                # --- B. 处理对应的 Rollout (有 N 个) ---
+                                for k in range(rollout_n):
+                                    # 由于 interleave=True，对应的生成结果索引是 i * N + k
+                                    gen_idx = i * rollout_n + k
+                                    
+                                    # 获取完整的 ids (Prompt + Response)
+                                    full_seq_ids = all_generated_ids[gen_idx].tolist()
+                                        
+                                    response_text = self.tokenizer.decode(full_seq_ids, skip_special_tokens=False)
+                                    
+                                    f.write(f"Rollout{k+1}:\n{response_text}\n")
+                                    f.write(f"Rollout{k+1} token id:\n{full_seq_ids}\n")
+
                     if self.config.algorithm.adv_estimator == AdvantageEstimator.REMAX:
                         if self.reward_fn is None:
                             raise ValueError("A reward_fn is required for REMAX advantage estimation.")
