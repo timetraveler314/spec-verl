@@ -35,6 +35,7 @@ class TokenOutput(BaseModel):
     """response token ids"""
     log_probs: Optional[list[float]] = None
     """logprobs of response token ids"""
+    mean_acceptance_length: Optional[float] = None
 
 
 class RolloutMode(Enum):

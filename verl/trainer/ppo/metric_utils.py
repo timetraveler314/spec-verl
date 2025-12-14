@@ -221,6 +221,14 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> dict[str,
         metrics["tool_call_counts/max"] = tool_call_counts.max()
         metrics["tool_call_counts/mean"] = tool_call_counts.mean()
 
+    if "mean_acceptance_length" in batch.non_tensor_batch:
+        mal = batch.non_tensor_batch["mean_acceptance_length"]
+        valid_mal = [x for x in mal if x is not None]
+        if valid_mal:
+            metrics["mean_acceptance_length/mean"] = np.mean(valid_mal)
+            metrics["mean_acceptance_length/max"] = np.max(valid_mal)
+            metrics["mean_acceptance_length/min"] = np.min(valid_mal)
+
     return metrics
 
 

@@ -430,7 +430,9 @@ class vLLMHttpServerBase:
         log_probs = None
         if sampling_params.logprobs is not None:
             log_probs = [logprobs[token_ids[i]].logprob for i, logprobs in enumerate(final_res.outputs[0].logprobs)]
-        return TokenOutput(token_ids=token_ids, log_probs=log_probs)
+        
+        mean_acceptance_length = getattr(final_res, "mean_acceptance_length", None)
+        return TokenOutput(token_ids=token_ids, log_probs=log_probs, mean_acceptance_length=mean_acceptance_length)
 
     async def wake_up(self):
         if self.rollout_mode == RolloutMode.HYBRID:

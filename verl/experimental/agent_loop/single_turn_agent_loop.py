@@ -76,5 +76,6 @@ class SingleTurnAgentLoop(AgentLoopBase):
             multi_modal_data={"image": image_data} if image_data is not None else {},
             num_turns=2,
             metrics=metrics,
+            mean_acceptance_length=getattr(output, "mean_acceptance_length", None),
         )
         return output

@@ -137,8 +137,25 @@ class RayPPOWithHistoryTrainer(RayPPOTrainer):
                         rollout_n = self.config.actor_rollout_ref.rollout.n
                         
                         # 2. 获取原始 Prompt 数据 (Batch Size = B)
-                        # gen_batch 是在这个作用域中存在的，它包含原始的 input_ids 和 attention_mask
-                        raw_prompts = gen_batch.batch['input_ids'].cpu()
+                        # 尝试获取无 padding 的 prompt (list of ints)
+                        if 'raw_prompt_ids' in gen_batch.non_tensor_batch:
+                            raw_prompts = gen_batch.non_tensor_batch['raw_prompt_ids'] # TODO: why is this type wrong?
+                        else:
+                            # Fallback: remove padding manually
+                            print("before removing padding")
+                            raw_prompts_tensor = gen_batch.batch['input_ids'].cpu()
+                            pad_token_id = self.tokenizer.pad_token_id if self.tokenizer.pad_token_id is not None else self.tokenizer.eos_token_id
+                            print("pad token id:", pad_token_id)
+                            raw_prompts_list = []
+                            for seq in raw_prompts_tensor:
+                                non_pad = torch.nonzero(seq != pad_token_id, as_tuple=False)
+                                if len(non_pad) > 0:
+                                    start_idx = non_pad[0][0]
+                                    raw_prompts_list.append(seq[start_idx:].tolist())
+                                else:
+                                    raw_prompts_list.append(seq.tolist())
+                            raw_prompts = np.array(raw_prompts_list, dtype=object)
+                            print("raw prompts =" , raw_prompts)# TODO: why is this type wrong?
                         
                         # 3. 获取生成后的完整数据 (Batch Size = B * N)
                         # 包含了 Prompt + Response

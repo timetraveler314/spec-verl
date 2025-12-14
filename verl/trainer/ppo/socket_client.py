@@ -38,16 +38,35 @@ class HistorySocketClient:
 
     def _pack_data(self, rollout_n, prompts, responses, rewards):
         buffer = []
-        batch_size = prompts.shape[0] // rollout_n
+        # support prompts being numpy.ndarray (possibly dtype=object) or Python list
+        try:
+            batch_len = prompts.shape[0]
+        except Exception:
+            batch_len = len(prompts)
+        batch_size = batch_len // rollout_n
 
-        print(responses.shape)
+        print("responses.shape:", getattr(responses, "shape", None))
 
         for i in range(batch_size):
             p = prompts[i]
-            prompt_list = p.tolist()
+            # normalize prompt into a plain Python list of ints
+            if hasattr(p, "tolist"):
+                prompt_list = p.tolist()
+            elif isinstance(p, (list, tuple)):
+                prompt_list = list(p)
+            elif isinstance(p, np.ndarray):
+                prompt_list = p.tolist()
+            else:
+                # fallback: try to coerce to list
+                try:
+                    prompt_list = list(p)
+                except Exception:
+                    prompt_list = [p]
 
             # 2. 原有逻辑
             prompt_str_repr = str(prompt_list).encode('utf-8')
+            # 输出 prompt_str_repr
+            print("verl trainer insert prompt:", prompt_str_repr)
             
             # 3. MD5 计算
             import hashlib
@@ -83,12 +102,15 @@ class HistorySocketClient:
                 print(f"[HistoryClient] Sending batch of size {len(rewards)}")
 
                 if self.sock is None:
+                    print(f"[HistoryClient] reconnecting to socket...")
                     self._connect()
                     if self.sock is None:
                         self.queue.task_done()
                         continue
+                print(f"[HistoryClient] start packing data...")
 
                 payload = self._pack_data(rollout_n, prompts, responses, rewards)
+                print(f"[HistoryClient] payload size: {len(payload)} bytes")
                 
                 self.sock.sendall(payload)
                 print(f"[HistoryClient] finish Sending batch of size {len(rewards)}")

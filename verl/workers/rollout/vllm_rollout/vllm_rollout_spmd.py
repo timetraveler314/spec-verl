@@ -318,6 +318,9 @@ class vLLMRollout(BaseRollout):
             responses:     |<- LLM generation ->|<- tool_calls ->|<- LLM generation ->|<- padding ->|
             response_mask: | 1, 1, 1, ..., 1, 1 | 0, 0, .., 0, 0 | 1, 1, 1, ..., 1, 1 | 0, 0, ..., 0|
         """
+        with open("vllm_rollout_log.txt", "a") as f:
+            f.write(f"generate_sequences called at {time.time()}\n")
+
         idx = prompts.batch["input_ids"]  # (bs, prompt_length)
         # left-padded attention_mask
         attention_mask = prompts.batch["attention_mask"]
@@ -400,7 +403,9 @@ class vLLMRollout(BaseRollout):
 
             response = []
             rollout_log_probs = []
+            mean_acceptance_lengths = []
             for output in outputs:
+                mean_acceptance_lengths.append(getattr(output, "mean_acceptance_length", None))
                 for sample_id in range(len(output.outputs)):
                     response_ids = output.outputs[sample_id].token_ids
                     response.append(response_ids)
@@ -409,6 +414,8 @@ class vLLMRollout(BaseRollout):
                         for i, logprob in enumerate(output.outputs[sample_id].logprobs):
                             curr_log_prob.append(logprob[response_ids[i]].logprob)
                         rollout_log_probs.append(curr_log_prob)
+            
+            non_tensor_batch["mean_acceptance_length"] = np.array(mean_acceptance_lengths)
 
             response = pad_2d_list_to_length(response, self.pad_token_id, max_length=self.config.response_length).to(
                 idx.device

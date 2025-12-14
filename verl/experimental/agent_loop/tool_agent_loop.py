@@ -72,6 +72,7 @@ class AgentData:
         self.tool_rewards: list[float] = []
         self.user_turns = 0
         self.assistant_turns = 0
+        self.mean_acceptance_length: Optional[float] = None
 
         # Temporary state for tool calls
         self.tool_calls: list[FunctionCall] = []
@@ -180,6 +181,7 @@ class ToolAgentLoop(AgentLoopBase):
             num_turns=agent_data.user_turns + agent_data.assistant_turns + 1,
             metrics=agent_data.metrics,
             extra_fields={},
+            mean_acceptance_length=agent_data.mean_acceptance_length,
         )
         output.extra_fields.update({"turn_scores": agent_data.turn_scores, "tool_rewards": agent_data.tool_rewards})
         return output
@@ -232,6 +234,8 @@ class ToolAgentLoop(AgentLoopBase):
         agent_data.response_mask += [1] * len(agent_data.response_ids)
         if output.log_probs:
             agent_data.response_logprobs += output.log_probs
+        
+        agent_data.mean_acceptance_length = getattr(output, "mean_acceptance_length", None)
 
         # Check termination conditions
         if not ignore_termination and len(agent_data.response_mask) >= self.response_length:

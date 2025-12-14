@@ -138,6 +138,7 @@ class AgentLoopOutput(BaseModel):
     """Multi-modal data for multi-modal tools."""
     reward_score: Optional[float] = None
     """Reward score for the trajectory."""
+    mean_acceptance_length: Optional[float] = None
     num_turns: int = 0
     """Number of chat turns, including user, assistant, tool."""
     metrics: AgentLoopMetrics
@@ -565,6 +566,7 @@ class AgentLoopWorkerBase:
                 num_turns=output.num_turns,
                 metrics=output.metrics,
                 extra_fields=output.extra_fields,
+                mean_acceptance_length=output.mean_acceptance_length,
             )
 
     def _postprocess(self, inputs: list[_InternalAgentLoopOutput]) -> DataProto:
@@ -604,6 +606,7 @@ class AgentLoopWorkerBase:
 
         non_tensor_batch = {
             "__num_turns__": np.array([input.num_turns for input in inputs], dtype=np.int32),
+            "mean_acceptance_length": np.array([input.mean_acceptance_length for input in inputs]),
         }
 
         # add reward_extra_info to non_tensor_batch
