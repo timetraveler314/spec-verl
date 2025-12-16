@@ -22,20 +22,20 @@ class RayPPOWithHistoryTrainer(RayPPOTrainer):
         print(f"[CustomTrainer] Initialized with History Worker")
 
     def _send_to_history(self, epoch, rollout_n, prompts, responses, reward_tensor):
-        print("ABCD", reward_tensor.shape)
+        # print("ABCD", reward_tensor.shape)
 
-        with torch.no_grad():
-            rewards = reward_tensor.sum(dim=-1).detach().cpu().numpy()
+        # with torch.no_grad():
+        #     rewards = reward_tensor.sum(dim=-1).detach().cpu().numpy()
         
-        # rewards 每个元素乘以 pow(2.5, epoch)
-        rewards = rewards * (2.5 ** epoch)
+        # # rewards 每个元素乘以 pow(2.5, epoch)
+        # rewards = rewards * (2.5 ** epoch)
 
         # print into log file
-        with open('history_send_log.txt', 'a', encoding='utf-8') as f:
-            print(f"Epoch: {epoch}, Rollout_n: {rollout_n}, Rewards: {rewards}", file=f)
+        # with open('history_send_log.txt', 'a', encoding='utf-8') as f:
+        #     print(f"Epoch: {epoch}, Rollout_n: {rollout_n}, Rewards: {rewards}", file=f)
 
         # 异步发送 (注意：这里传入的现在是 numpy.ndarray 而不是 list). rewards 是 batch_size*1, responses 是 (batchsize*rollout_n)*seq_len
-        self.history_client.send_batch(rollout_n, prompts, responses, rewards)
+        self.history_client.send_batch(rollout_n, prompts, responses, reward_tensor, epoch)
 
     def fit(self):
         """

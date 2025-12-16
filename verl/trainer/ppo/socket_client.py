@@ -3,6 +3,7 @@ import struct
 import threading
 import queue
 import numpy as np
+import torch
 import os
 
 class HistorySocketClient:
@@ -29,12 +30,12 @@ class HistorySocketClient:
             print(f"[HistoryClient] Connection failed: {e}")
             self.sock = None
 
-    def send_batch(self, rollout_n, prompts_ids, responses_ids, rewards):
+    def send_batch(self, rollout_n, prompts_ids, responses_ids, rewards, epoch):
         if self.queue.full():
             print("[HistoryClient] Warning: Queue full, dropping history data!")
             return
-        print(f"[HistoryClient] Queueing batch of size {len(rewards)}")
-        self.queue.put((rollout_n, prompts_ids, responses_ids, rewards))
+        print(f"[HistoryClient] Queueing batch")
+        self.queue.put((rollout_n, prompts_ids, responses_ids, rewards, epoch))
         # print(f"[HistoryClient] Sending batch of size {len(rewards)} which is just {rewards}")
 
         # if self.sock is None:
@@ -52,7 +53,10 @@ class HistorySocketClient:
         # #self.sock.sendall(payload)
         # # print(f"[HistoryClient] finish Sending batch of rewards {rewards}")
 
-    def _pack_data(self, rollout_n, prompts, responses, rewards):
+    def _pack_data(self, rollout_n, prompts, responses, rewards, epoch):
+        with torch.no_grad():
+            rewards = rewards.sum(dim=-1).detach().cpu().numpy()
+        rewards = rewards * (2.5 ** epoch)
         # support prompts being numpy.ndarray (possibly dtype=object) or Python list
         try:
             batch_len = prompts.shape[0]
@@ -60,7 +64,7 @@ class HistorySocketClient:
             batch_len = len(prompts)
         batch_size = batch_len
 
-        print("[HistoryClient] rewards:", rewards)
+        # print("[HistoryClient] rewards:", rewards)
 
         for i in range(batch_size):
             p = prompts[i]
@@ -119,8 +123,8 @@ class HistorySocketClient:
                 item = self.queue.get()
                 if item is None: break
                 
-                rollout_n, prompts, responses, rewards = item
-                print(f"[HistoryClient] Sending batch of size {len(rewards)}")
+                rollout_n, prompts, responses, rewards, epoch = item
+                print(f"[HistoryClient] Sending batch")
 
                 if self.sock is None:
                     print(f"[HistoryClient] reconnecting to socket...")
@@ -134,8 +138,8 @@ class HistorySocketClient:
                 # print(f"[HistoryClient] payload size: {len(payload)} bytes")
                 
                 # self.sock.sendall(payload)
-                self._pack_data(rollout_n, prompts, responses, rewards)
-                print(f"[HistoryClient] finish Sending batch of size {len(rewards)}")
+                self._pack_data(rollout_n, prompts, responses, rewards, epoch)
+                print(f"[HistoryClient] finish Sending batch")
                 self.queue.task_done()
                 
             except Exception as e:
