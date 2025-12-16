@@ -604,6 +604,19 @@ class AgentLoopWorkerBase:
             rm_scores[torch.arange(response_mask.size(0)), response_length] = torch.tensor(scores, dtype=torch.float32)
             batch["rm_scores"] = rm_scores
 
+        # Debug: log mean_acceptance_length values and types collected from inputs
+        # try:
+        #     mal_list = [input.mean_acceptance_length for input in inputs]
+        #     logger.info(
+        #         "AgentLoop collected mean_acceptance_length (len=%d) types=%s none_count=%d samples=%s",
+        #         len(mal_list),
+        #         [type(x).__name__ if x is not None else "None" for x in mal_list],
+        #         sum(1 for x in mal_list if x is None),
+        #         mal_list[:10],
+        #     )
+        # except Exception:
+        #     pass
+
         non_tensor_batch = {
             "__num_turns__": np.array([input.num_turns for input in inputs], dtype=np.int32),
             "mean_acceptance_length": np.array([input.mean_acceptance_length for input in inputs]),

@@ -7,6 +7,7 @@ import queue
 import socket
 import struct
 import functools
+import time
 
 from verl.trainer.ppo.socket_client import HistorySocketClient
 
@@ -95,6 +96,8 @@ class RayPPOWithHistoryTrainer(RayPPOTrainer):
             for batch_dict in self.train_dataloader:
                 metrics = {}
                 timing_raw = {}
+                # Place I
+                start_time = time.time()
 
                 with marked_timer("start_profile", timing_raw):
                     self._start_profiling(
@@ -142,10 +145,10 @@ class RayPPOWithHistoryTrainer(RayPPOTrainer):
                             raw_prompts = gen_batch.non_tensor_batch['raw_prompt_ids'] # TODO: why is this type wrong?
                         else:
                             # Fallback: remove padding manually
-                            print("before removing padding")
+                            # print("before removing padding")
                             raw_prompts_tensor = gen_batch.batch['input_ids'].cpu()
                             pad_token_id = self.tokenizer.pad_token_id if self.tokenizer.pad_token_id is not None else self.tokenizer.eos_token_id
-                            print("pad token id:", pad_token_id)
+                            # print("pad token id:", pad_token_id)
                             raw_prompts_list = []
                             for seq in raw_prompts_tensor:
                                 non_pad = torch.nonzero(seq != pad_token_id, as_tuple=False)
@@ -155,12 +158,14 @@ class RayPPOWithHistoryTrainer(RayPPOTrainer):
                                 else:
                                     raw_prompts_list.append(seq.tolist())
                             raw_prompts = np.array(raw_prompts_list, dtype=object)
-                            print("raw prompts =" , raw_prompts)# TODO: why is this type wrong?
+                            # print("raw prompts =" , raw_prompts)# TODO: why is this type wrong?
                         
                         # 3. 获取生成后的完整数据 (Batch Size = B * N)
                         # 包含了 Prompt + Response
                         all_generated_ids = gen_batch_output.batch['input_ids'].cpu()
-
+                    # Place II
+                    print(f"Rollout Generation time: {time.time() - start_time}")
+                    # compute the time between place I and II as generation time
                     if self.config.algorithm.adv_estimator == AdvantageEstimator.REMAX:
                         if self.reward_fn is None:
                             raise ValueError("A reward_fn is required for REMAX advantage estimation.")

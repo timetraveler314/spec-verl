@@ -24,6 +24,9 @@ import torch
 
 from verl import DataProto
 from verl.utils.import_utils import deprecated
+import logging
+
+logger = logging.getLogger(__file__)
 
 
 @deprecated("verl.utils.metric.reduce_metrics")
@@ -223,6 +226,16 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> dict[str,
 
     if "mean_acceptance_length" in batch.non_tensor_batch:
         mal = batch.non_tensor_batch["mean_acceptance_length"]
+        try:
+            logger.info(
+                "Metric utils received mean_acceptance_length array len=%d types=%s none_count=%d sample=%s",
+                len(mal),
+                [type(x).__name__ if x is not None else "None" for x in mal.tolist()[:10]],
+                sum(1 for x in mal if x is None),
+                mal.tolist()[:10],
+            )
+        except Exception:
+            pass
         valid_mal = [x for x in mal if x is not None]
         if valid_mal:
             metrics["mean_acceptance_length/mean"] = np.mean(valid_mal)

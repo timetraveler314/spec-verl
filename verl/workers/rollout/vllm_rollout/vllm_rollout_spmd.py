@@ -415,6 +415,18 @@ class vLLMRollout(BaseRollout):
                             curr_log_prob.append(logprob[response_ids[i]].logprob)
                         rollout_log_probs.append(curr_log_prob)
             
+            # Debug: log collected mean_acceptance_lengths for this batch
+            try:
+                logger.info(
+                    "Collected mean_acceptance_lengths (len=%d) types=%s none_count=%d samples=%s",
+                    len(mean_acceptance_lengths),
+                    [type(x).__name__ if x is not None else "None" for x in mean_acceptance_lengths],
+                    sum(1 for x in mean_acceptance_lengths if x is None),
+                    mean_acceptance_lengths[:10],
+                )
+            except Exception:
+                pass
+
             non_tensor_batch["mean_acceptance_length"] = np.array(mean_acceptance_lengths)
 
             response = pad_2d_list_to_length(response, self.pad_token_id, max_length=self.config.response_length).to(
